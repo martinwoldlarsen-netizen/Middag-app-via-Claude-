@@ -13,7 +13,7 @@ export default function HistoryScreen() {
   const [open, setOpen] = useState<string | null>(null);
   const monthTotal = trips
     .filter(trip => Date.now() - trip.at < 30 * 86400000)
-    .reduce((sum, trip) => sum + trip.total, 0);
+    .reduce((sum, trip) => sum + (trip.paid ?? trip.total), 0);
 
   return (
     <Page maxWidth={760}>
@@ -21,7 +21,7 @@ export default function HistoryScreen() {
       <View style={styles.header}>
         <Eyebrow>Historikk</Eyebrow>
         <Title size="lg">Handleturer</Title>
-        {trips.length > 0 && <Body>Siste 30 dager: ca. {Math.round(monthTotal)} kr på middager og varer fra lista.</Body>}
+        {trips.length > 0 && <Body>Siste 30 dager: {Math.round(monthTotal)} kr på middager og varer fra lista (kvitteringen der du har skrevet den inn, ellers anslag).</Body>}
       </View>
 
       {trips.length === 0 ? (
@@ -47,8 +47,9 @@ export default function HistoryScreen() {
                       {trip.meals.length ? trip.meals.map(meal => meal.name).join(', ') : 'Egne varer'}
                     </Text>
                     <Text style={styles.meta}>
-                      {trip.storeName} · {trip.exact ? '' : 'ca. '}
-                      {trip.total} kr{trip.by ? ` · ${trip.by}` : ''}
+                      {trip.storeName} ·{' '}
+                      {trip.paid ? `betalt ${trip.paid} kr (anslag ${trip.total} kr)` : `${trip.exact ? '' : 'ca. '}${trip.total} kr`}
+                      {trip.by ? ` · ${trip.by}` : ''}
                     </Text>
                   </View>
                   <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={20} color={colors.ink} />

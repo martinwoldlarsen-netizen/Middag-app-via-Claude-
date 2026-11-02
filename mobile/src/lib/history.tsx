@@ -17,6 +17,8 @@ export type Trip = {
   storeName: string;
   total: number;
   exact: boolean;
+  // Det kvitteringen faktisk ble på, hvis du skrev det inn.
+  paid?: number | null;
   meals: TripMeal[];
   items: TripItem[];
   by?: string | null;

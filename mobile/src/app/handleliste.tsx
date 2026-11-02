@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AddItemSheet } from '@/components/AddItemSheet';
 import { SwapSheet } from '@/components/SwapSheet';
@@ -53,6 +53,7 @@ export default function ShoppingListScreen() {
   const [lastChecked, setLastChecked] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [swapping, setSwapping] = useState<ListLine | null>(null);
+  const [paidText, setPaidText] = useState('');
   const { book } = usePrices(lineEans(lines));
 
   if (!ready || !appReady || (loading && activeEntries.length > 0 && lines.length === 0)) return null;
@@ -136,11 +137,13 @@ export default function ShoppingListScreen() {
   }
 
   function finish() {
+    const paid = Math.round(Number(paidText.replace(',', '.').replace(/[^\d.]/g, '')));
     recordTrip({
       storeId: store?.id ?? '',
       storeName: store?.name ?? '',
       total: price.total,
       exact: price.exact,
+      paid: paid > 0 ? paid : null,
       meals: meals.map(({ entry, meal }) => ({ mealId: meal.id, name: meal.name, persons: entry.persons })),
       items: lines.map(line => ({
         name: line.name,
@@ -216,7 +219,37 @@ export default function ShoppingListScreen() {
                 )}
               </View>
             )}
+            <View style={styles.paidRow}>
+              <Text style={styles.paidLabel}>Hva ble kvitteringen?</Text>
+              <TextInput
+                value={paidText}
+                onChangeText={setPaidText}
+                placeholder={String(price.total)}
+                placeholderTextColor={colors.muted}
+                keyboardType="decimal-pad"
+                style={styles.paidInput}
+                accessibilityLabel="Hva ble kvitteringen i kroner"
+              />
+              <Text style={styles.paidLabel}>kr</Text>
+            </View>
+            <Text style={styles.paidHint}>Valgfritt. Da ser du hva middagene faktisk kostet under Mer → Historikk.</Text>
             <Button label="Ferdig handlet" icon="checkmark" onPress={finish} style={styles.doneButton} />
+          </View>
+        )}
+
+        {storeChain(store) === 'REMA_1000' && !allDone && (
+          <View style={styles.payTip}>
+            <Ionicons name="phone-portrait-outline" size={20} color={colors.ink} />
+            <View style={styles.payTipText}>
+              <Text style={styles.payTipTitle}>Betal med Skann & Betal i Rema-appen</Text>
+              <Text style={styles.payTipBody}>Skann varen i Rema-appen og hak den av her, så går du riktig vei og slipper kassa.</Text>
+              <Pressable
+                accessibilityRole="link"
+                onPress={() => Linking.openURL('https://www.rema.no/fordeler/rema-appen/skann-og-betal/').catch(() => {})}
+                hitSlop={6}>
+                <Text style={styles.payTipLink}>Slik virker Skann & Betal</Text>
+              </Pressable>
+            </View>
           </View>
         )}
 
@@ -525,6 +558,62 @@ const styles = StyleSheet.create({
   doneButton: {
     alignSelf: 'flex-start',
     marginTop: spacing.sm,
+  },
+  paidRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  paidLabel: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 15,
+    color: colors.ink,
+  },
+  paidInput: {
+    width: 110,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    fontFamily: fonts.body,
+    fontSize: 16,
+    color: colors.ink,
+    outlineStyle: 'none',
+  } as object,
+  paidHint: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.inkSoft,
+  },
+  payTip: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.beige,
+    marginBottom: spacing.md,
+  },
+  payTipText: {
+    flex: 1,
+    gap: 2,
+  },
+  payTipTitle: {
+    fontFamily: fonts.bodySemi,
+    fontSize: 15,
+    color: colors.ink,
+  },
+  payTipBody: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    color: colors.inkSoft,
+  },
+  payTipLink: {
+    fontFamily: fonts.bodySemi,
+    fontSize: 14,
+    color: colors.green,
+    textDecorationLine: 'underline',
+    marginTop: spacing.xs,
   },
   stops: {
     gap: spacing.md,

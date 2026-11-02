@@ -4,7 +4,7 @@ Les denne før du gjør endringer i appen. Den samler prosjektdokumentet
 (`docs/middag-app-konsept.pdf`), alt eieren har sagt underveis, og eierens egne
 notater. «Du» betyr eieren av appen.
 
-Sist oppdatert: 21. oktober 2026 (Handle nå fra forsiden, Mine middager = bare egne retter).
+Sist oppdatert: 2. november 2026 (Skann & Betal-påminnelse på Rema, kvitteringsbeløp).
 
 ## Kjerneidé
 
@@ -71,6 +71,12 @@ butikken uten å snu en eneste gang. Du trykker deg gjennom lista og er ferdig.
 - **Handleliste:** alle middagene i uka samlet til én liste i butikkens rute.
   «Neste» stopp øverst, «I kurven» nederst, angre, bytt vare, hopp over, legg
   til egne varer. Når alt er tatt, viser lista hva som blir til overs.
+- **Rema 1000 Skann & Betal:** handler du på Rema, viser lista en påminnelse om
+  å skanne varene i Rema-appen og betale der, med lenke til rema.no. Appen kan
+  ikke sende lista til Rema-appen (ingen åpen kobling), så varene skannes der.
+- **Kvittering:** når alt er i kurven kan du skrive inn hva kvitteringen ble.
+  Historikken viser «betalt X kr (anslag Y kr)», og 30-dagerssummen bruker
+  kvitteringen der den finnes (`paid` på handleturen).
 - **Samboer:** delt liste og ukeplan via lenke (Mer → Del med samboer). Ser
   hvem som handler nå, og kan legge til varer underveis.
 - **Kjøleskap og rester:** hva dere har hjemme med utløpsdato, rester etter
