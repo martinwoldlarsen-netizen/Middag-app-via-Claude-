@@ -141,7 +141,24 @@ butikken uten å snu en eneste gang. Du trykker deg gjennom lista og er ferdig.
 8. **AI som anbefaler retter ut fra smak** og bytter enkeltvarer i lista (i dag
    bytter AI-en hele middager).
 
+### Ønsker fra prosjektdokumentet som ikke er bygget helt
+
+- **Dra-skala for antall porsjoner** i filteret (tid og pris finnes, porsjoner
+  er en +/–-velger).
+- **Standard antall personer i profilen**, som brukes på alle middager.
+- **Tom «Mine middager»** skal vise «Du har ingen middager ennå – finn
+  inspirasjon i Inspo!» med knapp til Inspo. Det trengs ikke så lenge
+  pinsaene ligger der.
+- **Hele Inspo-lista fra dokumentet:** 15 norske hverdagsmiddager og
+  Oda-oppskriftene (kremet pasta, vegetar, fisk, kylling, budsjett). Sjekk hvilke
+  som mangler i `src/data/inspo.ts`.
+- **Rester med mengde:** f.eks. «0,5 boks knuste tomater igjen» etter at
+  middagen er laget, og forslag til retter ut fra det.
+
 ## Åpne spørsmål til eieren
+
+- Hva er «roadracing»? (Nevnt 2. november, «Kjør videre bygging av
+  roadracing». Ingenting med det navnet finnes i appen eller repoene.)
 
 - Hva er Madelén pasta og linseretten fra Ida Gran? (Kan legges inn som egne
   middager.)
