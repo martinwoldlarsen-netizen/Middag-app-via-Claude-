@@ -58,6 +58,7 @@ export default function NewMealScreen() {
   const storeName = (chain: string) => storeOptions.find(option => option.chain === chain)?.name ?? chain;
   const searchRef = useRef<TextInput>(null);
 
+  const [justAdded, setJustAdded] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -99,31 +100,49 @@ export default function NewMealScreen() {
     setItems(current => current.map(item => (item.key === key ? { ...item, ...change } : item)));
   }
 
-  // Som i Rema-appen: søket står åpent, og trykker du på samme vare igjen, øker antallet.
+  // Kort navn i handlelista: «Rømme» i stedet for «Lettrømme 17% 300g Tine».
+  // Søkeordet brukes når varen inneholder det, ellers varens eget navn.
+  function listName(hit: SearchHit): string {
+    const text = query.trim();
+    if (text.length < 2 || !hit.name.toLowerCase().includes(text.split(/\s+/)[0].toLowerCase())) return hit.name;
+    return text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
+  }
+
+  // Etter hvert valg tømmes søket og står klart for neste vare, så du kan
+  // skrive vare for vare uten å lukke tastaturet.
+  function ready(added?: string) {
+    setQuery('');
+    setJustAdded(added ?? null);
+    searchRef.current?.focus();
+  }
+
   function pick(hit: SearchHit) {
     if (linking && linkChain) {
       const item = items.find(other => other.key === linking);
       updateItem(linking, { storeProducts: { ...item?.storeProducts, [linkChain]: hitToProduct(hit) } });
       setLinking(null);
       setLinkChain(null);
-      setQuery('');
+      ready();
       return;
     }
     if (linking) {
       updateItem(linking, { product: hitToProduct(hit) });
       setLinking(null);
-      setQuery('');
+      ready();
       return;
     }
     const existing = items.find(item => item.product?.ean === hit.ean);
     if (existing) {
       updateItem(existing.key, { quantity: Math.floor(existing.quantity) + 1 });
+      ready(`${existing.name}: ${Math.floor(existing.quantity) + 1} pk`);
       return;
     }
+    const itemName = listName(hit);
     setItems(current => [
+      { key: newKey(), name: itemName, quantity: 1, unit: 'pk', section: '', product: hitToProduct(hit) },
       ...current,
-      { key: newKey(), name: hit.name, quantity: 1, unit: 'pk', section: '', product: hitToProduct(hit) },
     ]);
+    ready(itemName);
   }
 
   function changeCount(item: DraftItem, delta: number) {
@@ -139,15 +158,16 @@ export default function NewMealScreen() {
       updateItem(linking, { name: text });
       setLinking(null);
     } else {
-      setItems(current => [...current, { key: newKey(), name: text, quantity: 1, unit: 'stk', section: '' }]);
+      setItems(current => [{ key: newKey(), name: text, quantity: 1, unit: 'stk', section: '' }, ...current]);
     }
-    setQuery('');
+    ready(linking ? undefined : text);
   }
 
   function startLinking(item: DraftItem, chain: string | null = null) {
     setLinking(item.key);
     setLinkChain(chain);
     setQuery(item.name);
+    setJustAdded(null);
     searchRef.current?.focus();
   }
 
@@ -197,83 +217,35 @@ export default function NewMealScreen() {
   const linkingItem = items.find(item => item.key === linking);
   const title = editing ? `Endre ${editing.name}` : template ? `Din versjon av ${template.name}` : 'Ny middag';
 
-  return (
-    <Page maxWidth={760}>
-      <BackLink label="Tilbake" href="/" />
-      <View style={styles.header}>
-        <Eyebrow>Egen middag</Eyebrow>
-        <Title size="lg">{title}</Title>
-        <Body>Søk opp varene slik du handler dem. Prisen regnes ut fra dagens priser i butikkene dine.</Body>
-      </View>
+  const searching = query.trim().length >= 2;
 
-      <View style={styles.card}>
-        <Text style={styles.label}>Navn</Text>
+  return (
+    <View style={styles.screen}>
+      <Page maxWidth={760}>
+        <BackLink label="Tilbake" href="/" />
+        <View style={styles.header}>
+          <Eyebrow>Egen middag</Eyebrow>
+          <Title size="lg">{title}</Title>
+        </View>
+
         <TextInput
           value={name}
           onChangeText={setName}
-          placeholder="F.eks. Madelén pasta"
+          placeholder="Navn, f.eks. Madelén pasta"
           placeholderTextColor={colors.muted}
-          style={styles.input}
+          style={[styles.input, styles.nameInput]}
           maxLength={80}
+          returnKeyType="next"
+          onSubmitEditing={() => searchRef.current?.focus()}
           accessibilityLabel="Navn på middagen"
         />
 
-        <Text style={styles.label}>Type</Text>
-        <View style={styles.chips}>
-          {CATEGORIES.map(option => (
-            <Chip key={option} label={option} selected={option === category} onPress={() => setCategory(option)} />
-          ))}
-        </View>
-
-        <View style={styles.inlineFields}>
-          <View style={styles.field}>
-            <Text style={styles.label}>Mengdene gjelder for</Text>
-            <PersonStepper value={basePersons} onChange={next => setBasePersons(Math.min(12, Math.max(1, next)))} />
+        <View style={styles.section}>
+          <View style={styles.sectionHead}>
+            <Title size="md">Varer</Title>
+            {items.length > 0 && <Text style={styles.count}>{items.length}</Text>}
           </View>
-          <View style={styles.field}>
-            <Text style={styles.label}>Tid (minutter)</Text>
-            <TextInput
-              value={time}
-              onChangeText={text => setTime(text.replace(/[^0-9]/g, '').slice(0, 3))}
-              placeholder="30"
-              placeholderTextColor={colors.muted}
-              keyboardType="number-pad"
-              style={[styles.input, styles.timeInput]}
-              accessibilityLabel="Tid i minutter"
-            />
-          </View>
-        </View>
-      </View>
 
-      <View style={styles.section}>
-        <Title size="md">Varer</Title>
-
-        {items.length === 0 ? (
-          <Body>Ingen varer ennå. Søk under og trykk + for å legge til.</Body>
-        ) : (
-          <View style={styles.items}>
-            {items.map(item => (
-              <ItemRow
-                key={item.key}
-                item={item}
-                prices={item.product ? book[item.product.ean] : undefined}
-                linking={item.key === linking}
-                onChange={change => updateItem(item.key, change)}
-                onRemove={() => setItems(current => current.filter(other => other.key !== item.key))}
-                onLink={() => startLinking(item)}
-                storeOptions={storeOptions}
-                onLinkStore={chain => startLinking(item, chain)}
-                onRemoveStore={chain => {
-                  const next = { ...item.storeProducts };
-                  delete next[chain];
-                  updateItem(item.key, { storeProducts: next });
-                }}
-              />
-            ))}
-          </View>
-        )}
-
-        <View style={styles.searchBox}>
           {linkingItem && (
             <View style={styles.linkBanner}>
               <Text style={styles.linkBannerText} numberOfLines={2}>
@@ -284,6 +256,7 @@ export default function NewMealScreen() {
                 onPress={() => {
                   setLinking(null);
                   setLinkChain(null);
+                  setQuery('');
                 }}
                 hitSlop={8}>
                 <Text style={styles.linkCancel}>Avbryt</Text>
@@ -295,13 +268,17 @@ export default function NewMealScreen() {
             <TextInput
               ref={searchRef}
               value={query}
-              onChangeText={setQuery}
+              onChangeText={text => {
+                setQuery(text);
+                setJustAdded(null);
+              }}
               onSubmitEditing={() => (hits[0] ? pick(hits[0]) : addFreeText())}
-              placeholder="Søk etter vare, f.eks. kjøttdeig"
+              placeholder="Søk vare, f.eks. kjøttdeig"
               placeholderTextColor={colors.muted}
               style={styles.searchInput}
               autoCorrect={false}
               returnKeyType="search"
+              blurOnSubmit={false}
               accessibilityLabel="Søk etter vare"
             />
             {searchState === 'loading' && <ActivityIndicator size="small" color={colors.inkSoft} />}
@@ -312,116 +289,185 @@ export default function NewMealScreen() {
             )}
           </View>
 
-          {searchState === 'no_key' && (
-            <Text style={styles.searchNote}>
-              Varesøket er ikke slått på ennå. Du kan likevel legge til varene som tekst.
-            </Text>
-          )}
-          {searchState === 'error' && (
-            <Text style={styles.searchNote}>Fikk ikke søkt akkurat nå. Prøv igjen, eller legg til som tekst.</Text>
-          )}
-          {searchState === 'done' && hits.length === 0 && (
-            <Text style={styles.searchNote}>Fant ingen varer. Prøv et annet ord.</Text>
-          )}
-
-          {hits.slice(0, 8).map(hit => (
-            <Pressable
-              key={hit.ean}
-              accessibilityRole="button"
-              accessibilityLabel={`${linking ? 'Velg' : 'Legg til'} ${hit.name}`}
-              onPress={() => pick(hit)}
-              style={({ hovered, pressed }: { pressed: boolean; hovered?: boolean }) => [
-                styles.hit,
-                (hovered || pressed) && styles.hitActive,
-              ]}>
-              <View style={styles.hitImage}>
-                {hit.image ? (
-                  <Image source={{ uri: hit.image }} style={StyleSheet.absoluteFill} contentFit="contain" />
-                ) : (
-                  <Ionicons name="cube-outline" size={22} color={colors.muted} />
-                )}
-              </View>
-              <View style={styles.hitText}>
-                <Text style={styles.hitName} numberOfLines={2}>
-                  {hit.name}
-                </Text>
-                <Text style={styles.hitMeta} numberOfLines={1}>
-                  {hitMeta(hit)}
-                </Text>
-              </View>
-              {!linking && addedFor(hit.ean) ? (
-                <Counter
-                  value={addedFor(hit.ean)!.quantity}
-                  unit="pk"
-                  label={hit.name}
-                  onMinus={() => changeCount(addedFor(hit.ean)!, -1)}
-                  onPlus={() => changeCount(addedFor(hit.ean)!, 1)}
-                />
-              ) : (
-                <View style={styles.hitAdd}>
-                  <Ionicons name={linking ? 'link' : 'add'} size={20} color={colors.ink} />
-                </View>
-              )}
-            </Pressable>
-          ))}
-
-          {query.trim().length >= 2 && searchState !== 'loading' && !linkChain && (
-            <Pressable accessibilityRole="button" onPress={addFreeText} style={styles.freeText}>
-              <Ionicons name="text-outline" size={16} color={colors.green} />
-              <Text style={styles.freeTextLabel}>
-                {linking ? `Bruk «${query.trim()}» som navn` : `Legg til «${query.trim()}» uten vare`}
+          {justAdded && !searching && (
+            <View style={styles.added} accessibilityLiveRegion="polite">
+              <Ionicons name="checkmark-circle" size={18} color={colors.green} />
+              <Text style={styles.addedText} numberOfLines={1}>
+                {justAdded} lagt til. Søk neste vare.
               </Text>
-            </Pressable>
+            </View>
+          )}
+
+          {searching && (
+            <View style={styles.results}>
+              {searchState === 'no_key' && (
+                <Text style={styles.searchNote}>Varesøket er ikke slått på ennå. Du kan likevel legge til varene som tekst.</Text>
+              )}
+              {searchState === 'error' && (
+                <Text style={styles.searchNote}>Fikk ikke søkt akkurat nå. Prøv igjen, eller legg til som tekst.</Text>
+              )}
+              {searchState === 'done' && hits.length === 0 && <Text style={styles.searchNote}>Fant ingen varer. Prøv et annet ord.</Text>}
+
+              {hits.slice(0, 6).map(hit => (
+                <Pressable
+                  key={hit.ean}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${linking ? 'Velg' : 'Legg til'} ${hit.name}`}
+                  onPress={() => pick(hit)}
+                  style={({ hovered, pressed }: { pressed: boolean; hovered?: boolean }) => [styles.hit, (hovered || pressed) && styles.hitActive]}>
+                  <View style={styles.hitImage}>
+                    {hit.image ? (
+                      <Image source={{ uri: hit.image }} style={StyleSheet.absoluteFill} contentFit="contain" />
+                    ) : (
+                      <Ionicons name="cube-outline" size={20} color={colors.muted} />
+                    )}
+                  </View>
+                  <View style={styles.hitText}>
+                    <Text style={styles.hitName} numberOfLines={2}>
+                      {hit.name}
+                    </Text>
+                    <Text style={styles.hitMeta} numberOfLines={1}>
+                      {hitMeta(hit)}
+                    </Text>
+                  </View>
+                  {!linking && addedFor(hit.ean) ? (
+                    <Counter
+                      value={addedFor(hit.ean)!.quantity}
+                      unit="pk"
+                      label={hit.name}
+                      onMinus={() => changeCount(addedFor(hit.ean)!, -1)}
+                      onPlus={() => changeCount(addedFor(hit.ean)!, 1)}
+                    />
+                  ) : (
+                    <View style={styles.hitAdd}>
+                      <Ionicons name={linking ? 'link' : 'add'} size={20} color={colors.ink} />
+                    </View>
+                  )}
+                </Pressable>
+              ))}
+
+              {searchState !== 'loading' && !linkChain && (
+                <Pressable accessibilityRole="button" onPress={addFreeText} style={styles.freeText}>
+                  <Ionicons name="text-outline" size={16} color={colors.green} />
+                  <Text style={styles.freeTextLabel}>
+                    {linking ? `Bruk «${query.trim()}» som navn` : `Legg til «${query.trim()}» uten vare`}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+
+          {items.length === 0 ? (
+            !searching && <Body>Skriv en vare og trykk på treffet. Søket tømmes etter hvert valg, så du kan ta neste med en gang.</Body>
+          ) : (
+            <View style={styles.items}>
+              {items.map(item => (
+                <ItemRow
+                  key={item.key}
+                  item={item}
+                  prices={item.product ? book[item.product.ean] : undefined}
+                  linking={item.key === linking}
+                  onChange={change => updateItem(item.key, change)}
+                  onRemove={() => setItems(current => current.filter(other => other.key !== item.key))}
+                  onLink={() => startLinking(item)}
+                  storeOptions={storeOptions}
+                  onLinkStore={chain => startLinking(item, chain)}
+                  onRemoveStore={chain => {
+                    const next = { ...item.storeProducts };
+                    delete next[chain];
+                    updateItem(item.key, { storeProducts: next });
+                  }}
+                />
+              ))}
+            </View>
           )}
         </View>
-      </View>
 
-      {storePrices.length > 0 && (
-        <View style={styles.priceCard}>
-          <Eyebrow>Pris for {basePersons} {basePersons === 1 ? 'person' : 'personer'}</Eyebrow>
-          {storePrices.map(({ store, price }) => (
-            <View key={store.id} style={styles.priceRow}>
-              <Text style={styles.priceStore}>{store.name}</Text>
-              <Text style={styles.priceValue}>{formatPrice(price)}</Text>
-            </View>
-          ))}
-        </View>
-      )}
-
-      <View style={styles.section}>
-        <Title size="md">Slik gjør du</Title>
-        <Body>Valgfritt. Ett steg per linje.</Body>
-        <TextInput
-          value={stepsText}
-          onChangeText={setStepsText}
-          placeholder={'Stek kjøttdeigen.\nKok pastaen.'}
-          placeholderTextColor={colors.muted}
-          multiline
-          style={[styles.input, styles.stepsInput]}
-          accessibilityLabel="Fremgangsmåte"
-        />
-      </View>
-
-      {error && <Text style={styles.error}>{error}</Text>}
-      <View style={styles.actions}>
-        {!editing?.custom && (
-          <Button
-            label={saving ? 'Lagrer …' : 'Lagre og legg i handlelista'}
-            icon="basket-outline"
-            onPress={() => save(true)}
-            disabled={saving}
-          />
+        {storePrices.length > 0 && (
+          <View style={styles.priceCard}>
+            <Eyebrow>Pris for {basePersons} {basePersons === 1 ? 'person' : 'personer'}</Eyebrow>
+            {storePrices.map(({ store, price }) => (
+              <View key={store.id} style={styles.priceRow}>
+                <Text style={styles.priceStore}>{store.name}</Text>
+                <Text style={styles.priceValue}>{formatPrice(price)}</Text>
+              </View>
+            ))}
+          </View>
         )}
+
+        <View style={[styles.card, styles.section]}>
+          <View style={styles.inlineFields}>
+            <View style={styles.field}>
+              <Text style={styles.label}>Mengdene gjelder for</Text>
+              <PersonStepper value={basePersons} onChange={next => setBasePersons(Math.min(12, Math.max(1, next)))} />
+            </View>
+            <View style={styles.field}>
+              <Text style={styles.label}>Tid (minutter)</Text>
+              <TextInput
+                value={time}
+                onChangeText={text => setTime(text.replace(/[^0-9]/g, '').slice(0, 3))}
+                placeholder="30"
+                placeholderTextColor={colors.muted}
+                keyboardType="number-pad"
+                style={[styles.input, styles.timeInput]}
+                accessibilityLabel="Tid i minutter"
+              />
+            </View>
+          </View>
+          <Text style={styles.label}>Type</Text>
+          <View style={styles.chips}>
+            {CATEGORIES.map(option => (
+              <Chip key={option} label={option} selected={option === category} onPress={() => setCategory(option)} />
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Title size="md">Slik gjør du</Title>
+          <Body>Valgfritt. Ett steg per linje.</Body>
+          <TextInput
+            value={stepsText}
+            onChangeText={setStepsText}
+            placeholder={'Stek kjøttdeigen.\nKok pastaen.'}
+            placeholderTextColor={colors.muted}
+            multiline
+            style={[styles.input, styles.stepsInput]}
+            accessibilityLabel="Fremgangsmåte"
+          />
+        </View>
         <Button
-          label={editing?.custom ? (saving ? 'Lagrer …' : 'Lagre endringer') : 'Bare lagre'}
-          icon="checkmark"
-          variant={editing?.custom ? 'primary' : 'outline'}
-          onPress={() => save(false)}
-          disabled={saving}
+          label="Avbryt"
+          variant="outline"
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          style={styles.cancel}
         />
-        <Button label="Avbryt" variant="outline" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        <View style={styles.barSpace} />
+      </Page>
+
+      {/* Skjules mens du søker, så tastaturet og treffene får plassen. */}
+      <View style={[styles.saveBar, searching && !error && styles.saveBarHidden]}>
+        {error && <Text style={styles.error}>{error}</Text>}
+        <View style={styles.actions}>
+          {!editing?.custom && (
+            <Button
+              label="Bare lagre"
+              variant="outline"
+              onPress={() => save(false)}
+              disabled={saving}
+              style={styles.actionSmall}
+            />
+          )}
+          <Button
+            label={saving ? 'Lagrer …' : editing?.custom ? 'Lagre endringer' : 'Lagre og handle'}
+            accessibilityLabel={editing?.custom ? 'Lagre endringer' : 'Lagre og legg i handlelista'}
+            icon={editing?.custom ? 'checkmark' : 'basket-outline'}
+            onPress={() => save(!editing?.custom)}
+            disabled={saving}
+            style={styles.actionMain}
+          />
+        </View>
       </View>
-    </Page>
+    </View>
   );
 }
 
@@ -446,6 +492,7 @@ function ItemRow({
   onLinkStore: (chain: string) => void;
   onRemoveStore: (chain: string) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const [showStores, setShowStores] = useState(false);
   const overrides = Object.entries(item.storeProducts ?? {}).filter(([, product]) => product);
   const nameFor = (chain: string) => storeOptions.find(option => option.chain === chain)?.name ?? chain;
@@ -453,135 +500,279 @@ function ItemRow({
   const pantry = isPantry(item);
   const counted = item.unit === 'pk' || item.unit === 'stk';
   const [amountText, setAmountText] = useState(String(item.quantity).replace('.', ','));
+  const meta = item.product
+    ? [item.product.name !== item.name ? item.product.name : null, cheapestText(prices) ?? 'henter pris …']
+        .filter(Boolean)
+        .join(' · ')
+    : 'Ingen vare koblet, prisen anslås';
 
   return (
     <View style={[styles.item, linking && styles.itemLinking]}>
-      <View style={styles.itemImage}>
-        {item.product?.image ? (
-          <Image source={{ uri: item.product.image }} style={StyleSheet.absoluteFill} contentFit="contain" />
-        ) : (
-          <Ionicons name={item.product ? 'cube-outline' : 'text-outline'} size={20} color={colors.muted} />
-        )}
+      <View style={styles.itemMain}>
+        <Pressable
+          accessibilityRole="button"
+          aria-expanded={open}
+          accessibilityLabel={`Valg for ${item.name}`}
+          onPress={() => setOpen(value => !value)}
+          style={styles.itemTap}>
+          <View style={styles.itemImage}>
+            {item.product?.image ? (
+              <Image source={{ uri: item.product.image }} style={StyleSheet.absoluteFill} contentFit="contain" />
+            ) : (
+              <Ionicons name={item.product ? 'cube-outline' : 'text-outline'} size={18} color={colors.muted} />
+            )}
+          </View>
+          <View style={styles.itemBody}>
+            <Text style={styles.itemName} numberOfLines={1}>
+              {item.name}
+              {pantry ? <Text style={styles.itemFlag}>  · har hjemme</Text> : null}
+            </Text>
+            <Text style={styles.itemMeta} numberOfLines={1}>
+              {meta}
+            </Text>
+          </View>
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={colors.muted} />
+        </Pressable>
+        <View style={styles.itemAmount}>
+          {counted ? (
+            <View style={styles.counter}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Færre ${item.name}`}
+                onPress={() => (item.quantity <= 1 ? onRemove() : onChange({ quantity: item.quantity - 1 }))}
+                style={styles.counterButton}>
+                <Ionicons name={item.quantity <= 1 ? 'trash-outline' : 'remove'} size={16} color={colors.ink} />
+              </Pressable>
+              <Text style={styles.counterValue}>
+                {String(item.quantity).replace('.', ',')} {item.unit}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Flere ${item.name}`}
+                onPress={() => onChange({ quantity: Math.floor(item.quantity) + 1 })}
+                style={styles.counterButton}>
+                <Ionicons name="add" size={16} color={colors.ink} />
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.amountField}>
+              <TextInput
+                value={amountText}
+                onChangeText={text => {
+                  setAmountText(text);
+                  const value = Number(text.replace(',', '.'));
+                  if (Number.isFinite(value) && value > 0) onChange({ quantity: value });
+                }}
+                keyboardType="decimal-pad"
+                style={styles.amountInput}
+                accessibilityLabel={`Mengde ${item.name}`}
+              />
+              <Text style={styles.amountUnit}>{item.unit}</Text>
+            </View>
+          )}
+        </View>
       </View>
-      <View style={styles.itemBody}>
-        <Text style={styles.itemName} numberOfLines={2}>
-          {item.name}
-        </Text>
-        <Text style={styles.itemMeta} numberOfLines={1}>
-          {item.product
-            ? [item.product.name !== item.name ? item.product.name : null, cheapestText(prices) ?? 'henter pris …']
-                .filter(Boolean)
-                .join(' · ')
-            : 'Ingen vare koblet, prisen anslås'}
-        </Text>
-        <View style={styles.itemActions}>
+
+      {overrides.map(([chain, product]) => (
+        <View key={chain} style={styles.storeRow}>
+          <Text style={styles.storeRowText} numberOfLines={1}>
+            {nameFor(chain)}: {product?.name}
+          </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={item.product ? `Bytt vare for ${item.name}` : `Koble vare til ${item.name}`}
-            onPress={onLink}
-            hitSlop={6}>
-            <Text style={styles.itemLink}>{item.product ? 'Bytt vare' : 'Koble vare'}</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="checkbox"
-            aria-checked={pantry}
-            accessibilityLabel={`Har hjemme: ${item.name}`}
-            onPress={() => onChange({ pantry: !pantry })}
-            hitSlop={6}
-            style={styles.pantryToggle}>
-            <Ionicons name={pantry ? 'checkbox' : 'square-outline'} size={16} color={colors.inkSoft} />
-            <Text style={styles.pantryText}>Har hjemme</Text>
+            accessibilityLabel={`Fjern egen vare i ${nameFor(chain)} for ${item.name}`}
+            onPress={() => onRemoveStore(chain)}
+            hitSlop={8}>
+            <Ionicons name="close" size={16} color={colors.muted} />
           </Pressable>
         </View>
-        {overrides.map(([chain, product]) => (
-          <View key={chain} style={styles.storeRow}>
-            <Text style={styles.storeRowText} numberOfLines={1}>
-              {nameFor(chain)}: {product?.name}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Fjern egen vare i ${nameFor(chain)} for ${item.name}`}
-              onPress={() => onRemoveStore(chain)}
-              hitSlop={8}>
-              <Ionicons name="close" size={16} color={colors.muted} />
-            </Pressable>
-          </View>
-        ))}
-        {item.product && free.length > 0 && (
-          <>
-            <Pressable accessibilityRole="button" aria-expanded={showStores} onPress={() => setShowStores(open => !open)} hitSlop={6}>
-              <Text style={styles.itemLinkSoft}>Annen vare i en butikk</Text>
-            </Pressable>
-            {showStores && (
-              <View style={styles.storeChips}>
-                {free.map(option => (
-                  <Pressable
-                    key={option.chain}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Annen vare i ${option.name} for ${item.name}`}
-                    onPress={() => {
-                      setShowStores(false);
-                      onLinkStore(option.chain);
-                    }}
-                    style={styles.storeChip}>
-                    <Text style={styles.storeChipText}>{option.name}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            )}
-          </>
-        )}
-      </View>
-      <View style={styles.itemAmount}>
-        {counted ? (
-          <View style={styles.counter}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Færre ${item.name}`}
-              onPress={() => (item.quantity <= 1 ? onRemove() : onChange({ quantity: item.quantity - 1 }))}
-              style={styles.counterButton}>
-              <Ionicons name={item.quantity <= 1 ? 'trash-outline' : 'remove'} size={16} color={colors.ink} />
-            </Pressable>
-            <Text style={styles.counterValue}>
-              {String(item.quantity).replace('.', ',')} {item.unit}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Flere ${item.name}`}
-              onPress={() => onChange({ quantity: Math.floor(item.quantity) + 1 })}
-              style={styles.counterButton}>
-              <Ionicons name="add" size={16} color={colors.ink} />
-            </Pressable>
-          </View>
-        ) : (
-          <View style={styles.amountField}>
+      ))}
+
+      {open && (
+        <View style={styles.itemPanel}>
+          <View style={styles.renameRow}>
+            <Text style={styles.renameLabel}>Navn i lista</Text>
             <TextInput
-              value={amountText}
-              onChangeText={text => {
-                setAmountText(text);
-                const value = Number(text.replace(',', '.'));
-                if (Number.isFinite(value) && value > 0) onChange({ quantity: value });
-              }}
-              keyboardType="decimal-pad"
-              style={styles.amountInput}
-              accessibilityLabel={`Mengde ${item.name}`}
+              value={item.name}
+              onChangeText={text => onChange({ name: text })}
+              style={styles.renameInput}
+              maxLength={60}
+              accessibilityLabel={`Navn i lista for ${item.name}`}
             />
-            <Text style={styles.amountUnit}>{item.unit}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Fjern ${item.name}`} onPress={onRemove} hitSlop={8}>
-              <Ionicons name="close" size={18} color={colors.muted} />
+          </View>
+          <View style={styles.itemActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={item.product ? `Bytt vare for ${item.name}` : `Koble vare til ${item.name}`}
+              onPress={onLink}
+              hitSlop={6}>
+              <Text style={styles.itemLink}>{item.product ? 'Bytt vare' : 'Koble vare'}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="checkbox"
+              aria-checked={pantry}
+              accessibilityLabel={`Har hjemme: ${item.name}`}
+              onPress={() => onChange({ pantry: !pantry })}
+              hitSlop={6}
+              style={styles.pantryToggle}>
+              <Ionicons name={pantry ? 'checkbox' : 'square-outline'} size={16} color={colors.inkSoft} />
+              <Text style={styles.pantryText}>Har hjemme</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Fjern ${item.name}`} onPress={onRemove} hitSlop={6}>
+              <Text style={styles.removeText}>Fjern</Text>
             </Pressable>
           </View>
-        )}
-      </View>
+          {item.product && free.length > 0 && (
+            <>
+              <Pressable accessibilityRole="button" aria-expanded={showStores} onPress={() => setShowStores(value => !value)} hitSlop={6}>
+                <Text style={styles.itemLinkSoft}>Annen vare i en butikk</Text>
+              </Pressable>
+              {showStores && (
+                <View style={styles.storeChips}>
+                  {free.map(option => (
+                    <Pressable
+                      key={option.chain}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Annen vare i ${option.name} for ${item.name}`}
+                      onPress={() => {
+                        setShowStores(false);
+                        onLinkStore(option.chain);
+                      }}
+                      style={styles.storeChip}>
+                      <Text style={styles.storeChipText}>{option.name}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </>
+          )}
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
   header: {
     gap: spacing.sm,
-    marginTop: spacing.lg,
-    marginBottom: spacing.xl,
+    marginTop: spacing.md,
+    marginBottom: spacing.lg,
+  },
+  nameInput: {
+    backgroundColor: colors.lime,
+    fontFamily: fonts.bodySemi,
+    fontSize: 18,
+  },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  count: {
+    fontFamily: fonts.monoMedium,
+    fontSize: 13,
+    color: colors.ink,
+    backgroundColor: colors.limeStrong,
+    borderRadius: radius.round,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    overflow: 'hidden',
+  },
+  added: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  addedText: {
+    flex: 1,
+    fontFamily: fonts.bodyMedium,
+    fontSize: 14,
+    color: colors.green,
+  },
+  results: {
+    gap: spacing.sm,
+  },
+  itemMain: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  itemTap: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  itemFlag: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.muted,
+  },
+  itemPanel: {
+    gap: spacing.sm,
+    paddingTop: spacing.sm,
+    paddingLeft: 48,
+  },
+  renameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  renameLabel: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.inkSoft,
+  },
+  renameInput: {
+    flex: 1,
+    minWidth: 0,
+    backgroundColor: colors.beige,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    fontFamily: fonts.body,
+    fontSize: 15,
+    color: colors.ink,
+    outlineStyle: 'none',
+  } as object,
+  removeText: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 14,
+    color: colors.danger,
+    textDecorationLine: 'underline',
+  },
+  cancel: {
+    alignSelf: 'flex-start',
+    marginTop: spacing.xl,
+  },
+  barSpace: {
+    height: 96,
+  },
+  saveBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+    backgroundColor: colors.bg,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    gap: spacing.xs,
+  },
+  saveBarHidden: {
+    display: 'none',
+  },
+  actionSmall: {
+    flexShrink: 0,
+  },
+  actionMain: {
+    flex: 1,
   },
   card: {
     backgroundColor: colors.lime,
@@ -633,20 +824,16 @@ const styles = StyleSheet.create({
     borderTopColor: colors.line,
   },
   item: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.md,
+    paddingVertical: spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
-    flexWrap: 'wrap',
   },
   itemLinking: {
     backgroundColor: colors.lime,
   },
   itemImage: {
-    width: 48,
-    height: 48,
+    width: 40,
+    height: 40,
     borderRadius: radius.sm,
     backgroundColor: colors.white,
     borderWidth: 1,
@@ -657,8 +844,8 @@ const styles = StyleSheet.create({
   },
   itemBody: {
     flex: 1,
-    minWidth: 160,
-    gap: 2,
+    minWidth: 0,
+    gap: 1,
   },
   itemName: {
     fontFamily: fonts.bodySemi,
@@ -673,8 +860,8 @@ const styles = StyleSheet.create({
   itemActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: spacing.lg,
-    marginTop: 4,
   },
   itemLinkSoft: {
     fontFamily: fonts.body,
@@ -688,6 +875,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     marginTop: 4,
+    paddingLeft: 48,
   },
   storeRowText: {
     flex: 1,
@@ -730,7 +918,7 @@ const styles = StyleSheet.create({
     color: colors.inkSoft,
   },
   itemAmount: {
-    marginLeft: 'auto',
+    flexShrink: 0,
   },
   counter: {
     flexDirection: 'row',
@@ -739,13 +927,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.round,
   },
   counterButton: {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
   },
   counterValue: {
-    minWidth: 52,
+    minWidth: 44,
     textAlign: 'center',
     fontFamily: fonts.monoMedium,
     fontSize: 14,
@@ -837,8 +1025,8 @@ const styles = StyleSheet.create({
     borderColor: colors.ink,
   },
   hitImage: {
-    width: 52,
-    height: 52,
+    width: 44,
+    height: 44,
     borderRadius: radius.sm,
     backgroundColor: colors.white,
     alignItems: 'center',
@@ -907,15 +1095,15 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   error: {
-    marginTop: spacing.xl,
     fontFamily: fonts.bodyMedium,
     fontSize: 15,
     color: colors.danger,
   },
   actions: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-    marginTop: spacing.xl,
+    gap: spacing.sm,
+    maxWidth: 760,
+    width: '100%',
+    alignSelf: 'center',
   },
 });

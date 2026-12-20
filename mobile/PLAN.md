@@ -4,7 +4,7 @@ Les denne før du gjør endringer i appen. Den samler prosjektdokumentet
 (`docs/middag-app-konsept.pdf`), alt eieren har sagt underveis, og eierens egne
 notater. «Du» betyr eieren av appen.
 
-Sist oppdatert: 2. november 2026 (Skann & Betal-påminnelse på Rema, kvitteringsbeløp).
+Sist oppdatert: 20. desember 2026 (raskere «Ny middag»).
 
 ## Kjerneidé
 
@@ -83,8 +83,19 @@ butikken uten å snu en eneste gang. Du trykker deg gjennom lista og er ferdig.
   handling, og «Sparemiddag» som bruker opp det som går ut snart.
 - **Historikk:** hva som er handlet og når. Middager handlet siste uka havner
   nederst i Forslag.
-- **Egne middager:** «Ny middag» med varesøk fra Kassalapp, eller fritekst.
-  «Lag din versjon» på en fast middag erstatter originalen.
+- **Egne middager («Ny middag»):** navn øverst, så varesøket rett under, synlig
+  uten å scrolle. Enter i navnet hopper til søket. Trykk et treff, så tømmes
+  søket og står klart for neste vare (tastaturet blir stående), og «X lagt til»
+  bekrefter. Varen får et kort navn fra søkeordet («Rømme», ikke «Lettrømme 17%
+  300g Tine»), så lista blir ryddig og like varer slås sammen mellom middager.
+  Nyeste vare står øverst, én kompakt linje per vare. Trykk på varen for valg:
+  navn i lista, bytt vare, har hjemme, fjern, annen vare i en butikk. Personer,
+  tid og type ligger under varene. «Lagre og handle» og «Bare lagre» står fast
+  nederst (skjult mens du søker). «Lag din versjon» på en fast middag erstatter
+  originalen.
+- **Varesøket** rangerer råvaren først: navn som starter med ordet, sammensatte
+  ord («Lettrømme»), og trekker ned pålegg, snacks, dip og dressing
+  (`relevance()` i `api/_lib/kassalapp.ts`).
 - **Butikker:** rekkefølgen er felles for alle og kan bare endres av eieren.
   Eiertelefonen settes opp på `/eier`.
 - **Priser:** fra Kassalapp per kjede, regnet i hele pakker. Gammel pris fra

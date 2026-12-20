@@ -62,6 +62,8 @@ export async function kassalapp<T>(path: string, init: RequestInit = {}): Promis
 const NOISE = /\d+\s?mnd|\d+\s?år|barnemat|baby|småbarn|hund|katt|kattemat|hundemat/i;
 // Storhusholdning og løsvekt: store pakker og «pr kg» er sjelden det man kjøper til middag.
 const BULK = /pr\.? ?kg|\b\d+(,\d+)?\s?kg\b|\b\d+\s?l\b|storkjøkken|catering/i;
+// Ord som betyr at varen er noe annet enn råvaren du søkte på.
+const EXTRA = /\b(skiver|skivet|pålegg|snack|chips|dip|dressing|grøt|kolle|wraps|fajitas|spicy|krutonger)\b/gi;
 // Kjedene i Spydeberg pluss de vanligste andre. Varer med pris her rangeres øverst.
 const MAIN_CHAINS = ['REMA_1000', 'KIWI', 'COOP_EXTRA', 'COOP_NO', 'COOP_PRIX', 'COOP_MEGA', 'MENY_NO', 'SPAR_NO'];
 
@@ -95,6 +97,16 @@ export function relevance(hit: Pick<ProductHit, 'ean' | 'name' | 'weight' | 'wei
   if (wholeWord.test(name)) score -= 30;
   if (name.startsWith(needle)) score -= 10;
   for (const word of words) if (!name.includes(word)) score += 40;
+
+  // Varen står først i navnet («Rømme 18%»), ikke bak noe annet («Pizzadressing Rømme»).
+  // Sammensatte ord som slutter på søket («Lettrømme») er samme vare.
+  const nameWords = name.split(/[\s,]+/).filter(Boolean);
+  const first = words[0] ?? needle;
+  const position = nameWords.findIndex(word => word.startsWith(first) || word.endsWith(first));
+  if (position > 0) score += Math.min(3, position) * 12;
+  if (position >= 0 && nameWords[position] !== first && nameWords[position].endsWith(first)) score -= 25;
+  // Pålegg, snacks og ferdigretter når du søker på en råvare.
+  for (const match of name.match(EXTRA) ?? []) if (!needle.includes(match.toLowerCase())) score += 20;
 
   // Strekkoder som starter med 2 er butikkens egne løsvektkoder, ikke vanlige pakker.
   if (hit.ean.startsWith('2')) score += 35;
